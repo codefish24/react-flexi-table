@@ -40,9 +40,42 @@ export function AdvancedTable({
   getRowKey,
   globalSearchPlaceholder = 'Search...',
   footerSummaryConfig = { enabled: false, showColumnSummaries: true }, // default: footer group OFF
+  showRowDetail,                   // default: row detail OFF
+  rowDetailKey,                    // default: 'detail' field (resolved below)
+  getRowDetail,                    // custom row detail renderer
+  rowDetailClassName,              // custom row detail class
+  // Deprecated aliases (kept for backward compatibility)
+  showRowSubtitle,
+  rowSubtitleKey,
+  getRowSubtitle,
+  rowSubtitleClassName,
 }) {
   // Resolve font sizes
   const resolvedFontSize = useMemo(() => resolveFontSize(fontSize), [fontSize]);
+
+  // Resolve new rowDetail props, falling back to deprecated subtitle aliases
+  const effectiveShowRowDetail = showRowDetail ?? showRowSubtitle ?? false;
+  const effectiveRowDetailKey = rowDetailKey ?? rowSubtitleKey ?? 'detail';
+  const effectiveGetRowDetail = getRowDetail ?? getRowSubtitle;
+  const effectiveRowDetailClassName = rowDetailClassName ?? rowSubtitleClassName;
+
+  // Warn once in dev if old subtitle props are used
+  const _subtitleWarned = useRef(false);
+  useEffect(() => {
+    const isDev = import.meta?.env?.DEV ?? process.env.NODE_ENV === 'development';
+    if (!isDev || _subtitleWarned.current) return;
+    if (
+      showRowSubtitle !== undefined ||
+      rowSubtitleKey !== undefined ||
+      getRowSubtitle !== undefined ||
+      rowSubtitleClassName !== undefined
+    ) {
+      _subtitleWarned.current = true;
+      console.warn(
+        '[react-flexi-table] `showRowSubtitle`, `rowSubtitleKey`, `getRowSubtitle`, and `rowSubtitleClassName` are deprecated. Use `showRowDetail`, `rowDetailKey`, `getRowDetail`, and `rowDetailClassName` instead.'
+      );
+    }
+  }, [showRowSubtitle, rowSubtitleKey, getRowSubtitle, rowSubtitleClassName]);
 
   // Show star reminder once on first mount (dev only)
   const _starShown = useRef(false);
@@ -57,6 +90,9 @@ export function AdvancedTable({
       );
     }, 1000);
   }, []);
+
+  // Guard against null/undefined data responses to avoid a white-screen crash
+  const tableData = Array.isArray(data) ? data : [];
 
   const {
     processedData,
@@ -74,7 +110,7 @@ export function AdvancedTable({
     handleFilter,
     setGlobalSearch,
   } = useTableData(
-    data, columns, enableSorting, enableFiltering, enableGlobalSearch,
+    tableData, columns, enableSorting, enableFiltering, enableGlobalSearch,
     enablePagination, defaultPageSize,
   );
 
@@ -108,29 +144,31 @@ export function AdvancedTable({
     paginationButton: 'w-8 h-8 inline-flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors',
     paginationButtonActive: 'w-8 h-8 inline-flex items-center justify-center rounded-lg bg-blue-500 text-white font-semibold shadow-sm',
     paginationSelect: 'border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white text-gray-600 mr-2 cursor-pointer',
+    rowDetail: 'text-red-500 text-xs mt-0.5 tracking-wide',
   }), [fontFamily]);
 
   const bootstrapStyles = useMemo(() => ({
-    container: `${fontFamily} container-fluid p-0`,
-    card: 'card shadow-sm border-0',
-    searchContainer: 'card-header bg-white border-bottom p-3',
+    container: `${fontFamily} w-100`,
+    card: 'card border-0 rounded-4 overflow-hidden',
+    searchContainer: 'px-4 pt-4 pb-3 border-bottom border-light-subtle bg-white',
     searchWrapper: 'position-relative',
-    searchInput: 'form-control form-control-sm ps-5',
+    searchInput: 'form-control rounded-3 ps-5 bg-light border-light-subtle',
     table: 'table table-hover mb-0',
-    tableHeader: 'table-light',
-    tableRow: '',
-    tableCell: 'align-middle px-3 py-2',
-    thCell: 'align-middle px-3 py-2 fw-semibold text-uppercase small text-muted',
-    filterInput: 'form-control form-control-sm mt-1',
+    tableHeader: 'border-bottom border-light-subtle',
+    tableRow: 'border-bottom border-light-subtle',
+    tableCell: 'align-middle px-4 py-3 text-secondary-emphasis',
+    thCell: 'align-middle px-4 py-3 fw-semibold text-uppercase text-body-tertiary small bg-light bg-opacity-75 whitespace-nowrap',
+    filterInput: 'form-control form-control-sm rounded-2 mt-1 border-light-subtle',
     sortIcon: 'ms-1',
     sortButton: 'd-inline-flex align-items-center gap-1 cursor-pointer user-select-none small fw-semibold',
-    emptyState: 'text-center py-5 text-muted',
-    pagination: 'd-flex align-items-center justify-content-between px-3 py-2 border-top',
-    paginationInfo: 'text-muted small',
+    emptyState: 'text-center py-5 text-body-tertiary',
+    pagination: 'd-flex align-items-center justify-content-between px-4 py-3 border-top border-light-subtle bg-white',
+    paginationInfo: 'text-body-tertiary small fw-medium',
     paginationControls: 'd-flex align-items-center gap-1',
-    paginationButton: 'btn btn-sm btn-light',
-    paginationButtonActive: 'btn btn-sm btn-primary',
-    paginationSelect: 'form-select form-select-sm me-2',
+    paginationButton: 'btn btn-sm btn-light rounded-3 text-secondary border-0',
+    paginationButtonActive: 'btn btn-sm btn-primary rounded-3 fw-semibold shadow-sm',
+    paginationSelect: 'form-select form-select-sm rounded-3 border-light-subtle me-2',
+    rowDetail: 'text-danger small',
   }), [fontFamily]);
 
   const styles = useMemo(
@@ -142,6 +180,18 @@ export function AdvancedTable({
     if (typeof getRowKey === 'function') return getRowKey(row, idx);
     if (row?.id != null) return row.id;
     return `${idx}-${columns.map((col) => row?.[col.key]).join('|')}`;
+  };
+
+  // Resolve row detail
+  const resolveRowDetail = (row) => {
+    if (!effectiveShowRowDetail) return null;
+
+    // Priority: getRowDetail function > rowDetailKey field
+    if (typeof effectiveGetRowDetail === 'function') {
+      return effectiveGetRowDetail(row);
+    }
+
+    return row?.[effectiveRowDetailKey] || null;
   };
 
   const startRow = totalRows === 0 ? 0 : (currentPage - 1) * pageSize + 1;
@@ -171,19 +221,35 @@ export function AdvancedTable({
                        onSort={handleSort} onFilter={handleFilter} uiFramework={uiFramework} styles={styles}
                        fontSize={resolvedFontSize} />
           <tbody>
-            {displayData.map((row, idx) => (
-              <tr key={resolveRowKey(row, idx)} className={styles.tableRow}>
-                {columns.map(col => (
-                  <td
-                    key={col.key}
-                    className={[styles.tableCell, col.cellClassName].filter(Boolean).join(' ')}
-                    style={{ textAlign: col.align, width: col.width, minWidth: col.minWidth, fontSize: resolvedFontSize.body }}
-                  >
-                    {col.render ? col.render(row[col.key], row) : row[col.key]}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {displayData.map((row, idx) => {
+              const detail = resolveRowDetail(row);
+              return (
+                <React.Fragment key={resolveRowKey(row, idx)}>
+                  <tr className={[styles.tableRow, detail && uiFramework === 'bootstrap' ? 'border-bottom-0' : ''].filter(Boolean).join(' ')}>
+                    {columns.map(col => (
+                      <td
+                        key={col.key}
+                        className={[styles.tableCell, col.cellClassName, detail ? 'pb-0' : ''].filter(Boolean).join(' ')}
+                        style={{ textAlign: col.align, width: col.width, minWidth: col.minWidth, fontSize: resolvedFontSize.body, paddingBottom: detail ? '0' : undefined, borderBottom: detail ? 'none' : undefined }}
+                      >
+                        {col.render ? col.render(row[col.key], row) : row[col.key]}
+                      </td>
+                    ))}
+                  </tr>
+                  {detail && (
+                    <tr style={{ borderTop: 'none' }}>
+                      <td
+                        colSpan={columns.length}
+                        className={[styles.rowDetail, effectiveRowDetailClassName].filter(Boolean).join(' ')}
+                        style={{ fontSize: '0.6875rem', lineHeight: '1.25', paddingTop: '0', paddingBottom: '0.375rem', paddingLeft: '1.5rem', paddingRight: '1.5rem', borderTop: 'none' }}
+                      >
+                        {detail}
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
             {displayData.length === 0 && (
               <tr>
                 <td colSpan={columns.length} className={styles.emptyState} style={{ fontSize: resolvedFontSize.body }} role="status">

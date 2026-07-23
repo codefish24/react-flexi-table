@@ -16,6 +16,7 @@ const DATA = Array.from({ length: 120 }, (_, i) => ({
   status:     STATUSES[i % STATUSES.length],
   email:      `user${i + 1}@acme.com`,
   joined:     `${2018 + (i % 6)}-${String((i % 12) + 1).padStart(2, '0')}-01`,
+  detail:   i % 5 === 0 ? `📌 ${['Engineering', 'Design'].includes(DEPARTMENTS[i % DEPARTMENTS.length]) ? 'Technical team member' : 'Support team member'}` : undefined,
 }));
 
 const STATUS_COLORS = {
@@ -67,6 +68,7 @@ function App() {
   const [framework, setFramework] = useState('tailwind');
   const [showFilters, setShowFilters] = useState(false);
   const [showFooter, setShowFooter]   = useState(true);
+  const [showRowDetail, setShowRowDetail] = useState(true);
 
   return (
     <div className="min-h-screen p-6 md:p-10">
@@ -90,6 +92,11 @@ function App() {
             checked={showFooter} onChange={e => setShowFooter(e.target.checked)} />
           Footer summary
         </label>
+        <label className="flex items-center gap-2 text-sm text-gray-600 font-medium cursor-pointer select-none">
+          <input type="checkbox" className="w-4 h-4 rounded accent-blue-500"
+            checked={showRowDetail} onChange={e => setShowRowDetail(e.target.checked)} />
+          Row details
+        </label>
         <div className="ml-auto flex gap-2">
           {['tailwind', 'bootstrap'].map(fw => (
             <button
@@ -108,7 +115,7 @@ function App() {
 
       {/* Table */}
       <AdvancedTable
-        key={`${framework}-${showFilters}-${showFooter}`}
+        key={`${framework}-${showFilters}-${showFooter}-${showRowDetail}`}
         data={DATA}
         columns={COLUMNS}
         uiFramework={framework}
@@ -121,6 +128,7 @@ function App() {
         enableFooter={showFooter}
         footerSummaryConfig={{ enabled: showFooter, showColumnSummaries: true }}
         globalSearchPlaceholder="Search employees..."
+        showRowDetail={showRowDetail}
       />
     </div>
   );

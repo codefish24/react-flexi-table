@@ -16,6 +16,8 @@ A modern, lightweight React data table with sorting, global search, typed column
 - **Footer summaries** — computed over all filtered rows (not just current page)
 - **Custom cell rendering** — full control via `col.render`
 - **Per-column styles** — `align`, `width`, `minWidth`, `cellClassName`, `headerClassName`
+- **Row details** — optional full-width sub-row beneath each data row, driven by a data field or custom function
+- **Font size presets** — `sm`, `md`, `lg` or fully custom `{ wrapper, header, body }` values
 - **Dual framework** — Tailwind CSS or Bootstrap out of the box
 
 ---
@@ -80,6 +82,12 @@ export default function App() {
 | `fontSize` | `string \| object` | `'md'` | Font size preset (`'sm'`, `'md'`, `'lg'`) or custom object `{ wrapper, header, body }` |
 | `getRowKey` | `function` | — | `(row, index) => key` — custom row key resolver |
 | `globalSearchPlaceholder` | `string` | `'Search...'` | Placeholder for the search input |
+| `showRowDetail` | `boolean` | `false` | Show row detail below each data row |
+| `rowDetailKey` | `string` | `'detail'` | Field name for row detail in row data |
+| `getRowDetail` | `function` | — | `(row) => string\|ReactNode\|null` — custom row detail renderer |
+| `rowDetailClassName` | `string` | — | Custom CSS class for row detail row |
+
+> **Deprecated:** `showRowSubtitle`, `rowSubtitleKey`, `getRowSubtitle`, and `rowSubtitleClassName` still work but will log a warning in development.
 
 ### Column definition
 
@@ -285,7 +293,66 @@ const columns = [
 <AdvancedTable data={data} columns={columns} getRowKey={(row) => row.uuid} />
 ```
 
----
+### Row detail
+
+Display additional information below each row with a full-width detail row:
+
+```jsx
+// Using default 'detail' field
+const data = [
+  { 
+    id: 1, 
+    name: 'Alice', 
+    age: 28, 
+    detail: 'Department: Engineering' 
+  },
+  { 
+    id: 2, 
+    name: 'Bob', 
+    age: 34 
+    // No detail for this row
+  },
+];
+
+<AdvancedTable 
+  data={data}
+  columns={columns}
+  showRowDetail={true}
+/>
+
+// Custom field name
+<AdvancedTable 
+  data={data}
+  columns={columns}
+  showRowDetail={true}
+  rowDetailKey="notes"  // Use 'notes' field instead
+/>
+
+// Dynamic detail with function
+<AdvancedTable 
+  data={data}
+  columns={columns}
+  showRowDetail={true}
+  getRowDetail={(row) => 
+    row.priority === 'high' ? `⚠️ Priority: ${row.priority}` : null
+  }
+/>
+
+// Custom styles
+<AdvancedTable 
+  data={data}
+  columns={columns}
+  showRowDetail={true}
+  rowDetailClassName="bg-yellow-50 text-yellow-700 px-4 py-2"
+/>
+```
+
+**Behavior:**
+- `showRowDetail={true}` is required to enable all row detail rendering — both `rowDetailKey` and `getRowDetail` are no-ops without it
+- Row details span the full width of the table (uses `colSpan={columns.length}`)
+- If `getRowDetail` returns `null`, no detail row is rendered for that row
+- `getRowDetail` takes priority over `rowDetailKey` if both are provided
+- The old props `showRowSubtitle`, `rowSubtitleKey`, `getRowSubtitle`, and `rowSubtitleClassName` are deprecated but still supported
 
 ## Local Development
 

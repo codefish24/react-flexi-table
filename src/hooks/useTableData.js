@@ -67,7 +67,8 @@ export function useTableData(
 
   // Full filtered + sorted data — used for summaries and pagination count
   const processedData = useMemo(() => {
-    let result = [...data];
+    const source = Array.isArray(data) ? data : [];
+    let result = [...source];
     if (enableGlobalSearch && globalSearch.trim()) {
       const term = globalSearch.toLowerCase();
       result = result.filter(row => columns.some(col => {
