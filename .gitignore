@@ -5,4 +5,5 @@ dist/
 package-lock.json
 .npmignore
 .playwright-mcp/
+.claude/
 *.png
