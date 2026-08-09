@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
 function FilterInput({ col, filters, onFilter, styles }) {
   const type = col.filterType || 'text';
@@ -123,7 +123,31 @@ function transformCase(text, caseType) {
   }
 }
 
-export function TableHeader({ columns, sortConfig, filters, enableSorting, enableFiltering, onSort, onFilter, uiFramework, styles, fontSize }) {
+function SelectAllCheckbox({ allSelected, someSelected, onToggleSelectAll, styles, totalRows }) {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = someSelected && !allSelected;
+  }, [someSelected, allSelected]);
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className={styles.selectionCheckbox}
+      checked={allSelected}
+      disabled={totalRows === 0}
+      onChange={(e) => onToggleSelectAll(e.target.checked)}
+      aria-label="Select all rows"
+    />
+  );
+}
+
+export function TableHeader({
+  columns, sortConfig, filters, enableSorting, enableFiltering,
+  onSort, onFilter, uiFramework, styles, fontSize,
+  enableRowSelection, allSelected, someSelected, onToggleSelectAll, totalRows,
+}) {
   const getAriaSort = (columnKey, sortable) => {
     if (!enableSorting || !sortable) return 'none';
     if (sortConfig?.key !== columnKey) return 'none';
@@ -152,6 +176,21 @@ export function TableHeader({ columns, sortConfig, filters, enableSorting, enabl
     <thead className={uiFramework === 'tailwind' ? styles.tableHeader : ''}>
       <tr>
         {columns.map(col => {
+          // Row-selection column (rendered first when enableRowSelection)
+          if (col.selectionColumn) {
+            return (
+              <th key={col.key} scope="col" className={thClass} style={{ width: col.width }}>
+                <SelectAllCheckbox
+                  allSelected={allSelected}
+                  someSelected={someSelected}
+                  onToggleSelectAll={onToggleSelectAll}
+                  styles={styles}
+                  totalRows={totalRows}
+                />
+              </th>
+            );
+          }
+
           const sortable = col.sortable !== false;
           const headerText = transformCase(col.title, col.headerCase);
           return (

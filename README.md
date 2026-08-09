@@ -75,8 +75,8 @@ export default function App() {
 | `enablePagination` | `boolean` | `true` | Show pagination bar |
 | `defaultPageSize` | `number` | `10` | Rows shown per page |
 | `pageSizeOptions` | `number[]` | `[10, 25, 50, 100]` | Page size dropdown options |
-| `enableFooter` | `boolean` | `false` | Show footer row |
-| `footerSummaryConfig` | `object` | `{ enabled: false, showColumnSummaries: true }` | Footer options |
+| `enableFooter` | `boolean` | `false` | Show footer row (legacy — see `footerSummaryConfig.enabled`) |
+| `footerSummaryConfig` | `object` | `{ showColumnSummaries: true }` | Footer options — `enabled` turns the footer on; it takes precedence over `enableFooter`, so you only need to set one |
 | `uiFramework` | `string` | `'tailwind'` | `'tailwind'` or `'bootstrap'` |
 | `fontFamily` | `string` | `'font-inter'` | CSS class applied to the container |
 | `fontSize` | `string \| object` | `'md'` | Font size preset (`'sm'`, `'md'`, `'lg'`) or custom object `{ wrapper, header, body }` |
@@ -86,6 +86,14 @@ export default function App() {
 | `rowDetailKey` | `string` | `'detail'` | Field name for row detail in row data |
 | `getRowDetail` | `function` | — | `(row) => string\|ReactNode\|null` — custom row detail renderer |
 | `rowDetailClassName` | `string` | — | Custom CSS class for row detail row |
+| `enableRowSelection` | `boolean` | `false` | Show a checkbox column for row selection |
+| `selectedRowKeys` | `array` | — | Controlled selected row keys `(string\|number)[]` |
+| `onSelectionChange` | `function` | — | `(keys) => void` — fired whenever the selection changes |
+| `onSortChange` | `function` | — | `(key, direction \| null) => void` — fired on sort toggle |
+| `onFilterChange` | `function` | — | `(filters) => void` — fired when a column filter changes |
+| `onGlobalSearchChange` | `function` | — | `(term) => void` — fired when the global search term changes |
+| `onPageChange` | `function` | — | `(page) => void` — fired on page change |
+| `onPageSizeChange` | `function` | — | `(size) => void` — fired when the page size changes |
 
 > **Deprecated:** `showRowSubtitle`, `rowSubtitleKey`, `getRowSubtitle`, and `rowSubtitleClassName` still work but will log a warning in development.
 
@@ -276,8 +284,14 @@ const columns = [
 <AdvancedTable
   data={data}
   columns={columns}
-  enableFooter={true}
   footerSummaryConfig={{ enabled: true, showColumnSummaries: true }}
+/>
+
+// Or with the legacy prop alone — both no longer need to be set together:
+<AdvancedTable
+  data={data}
+  columns={columns}
+  enableFooter={true}
 />
 ```
 
@@ -354,6 +368,47 @@ const data = [
 - `getRowDetail` takes priority over `rowDetailKey` if both are provided
 - The old props `showRowSubtitle`, `rowSubtitleKey`, `getRowSubtitle`, and `rowSubtitleClassName` are deprecated but still supported
 
+### Row selection
+
+Enable a checkbox column and receive the selected row keys as they change. Selection keys are derived from `getRowKey` (or the row's `id`), so they stay stable across pages and re-sorts.
+
+```jsx
+const [selected, setSelected] = useState([]);
+
+<AdvancedTable
+  data={data}
+  columns={columns}
+  enableRowSelection={true}
+  onSelectionChange={(keys) => setSelected(keys)}
+/>
+```
+
+- `onSelectionChange` receives `(string | number)[]` keys for all selected rows, across pages
+- The header checkbox selects / deselects all rows on the current page
+- Pass `selectedRowKeys={[...]}` to control the selection from outside (controlled mode)
+
+### Change callbacks (server-side data)
+
+The table stays uncontrolled internally, but every state change is reported so you can fetch server-side and feed the result back through `data`:
+
+```jsx
+const [rows, setRows] = useState([]);
+
+<AdvancedTable
+  data={rows}
+  columns={columns}
+  onSortChange={(key, direction) => fetchData({ sort: key, dir: direction })}
+  onFilterChange={(filters) => fetchData({ filters })}
+  onGlobalSearchChange={(term) => fetchData({ q: term })}
+  onPageChange={(page) => fetchData({ page })}
+  onPageSizeChange={(size) => fetchData({ page: 1, size })}
+/>
+
+function fetchData(params) {
+  api.get('/users', { params }).then(({ data }) => setRows(data));
+}
+```
+
 ## Local Development
 
 ```bash
@@ -364,6 +419,9 @@ npm install
 
 # Start the demo in the browser (hot-reload)
 npm run dev
+
+# Run the unit + component test suite
+npm test
 
 # Build the library
 npm run build

@@ -69,6 +69,8 @@ function App() {
   const [showFilters, setShowFilters] = useState(false);
   const [showFooter, setShowFooter]   = useState(true);
   const [showRowDetail, setShowRowDetail] = useState(true);
+  const [rowSelection, setRowSelection] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState([]);
 
   return (
     <div className="min-h-screen p-6 md:p-10">
@@ -97,6 +99,16 @@ function App() {
             checked={showRowDetail} onChange={e => setShowRowDetail(e.target.checked)} />
           Row details
         </label>
+        <label className="flex items-center gap-2 text-sm text-gray-600 font-medium cursor-pointer select-none">
+          <input type="checkbox" className="w-4 h-4 rounded accent-blue-500"
+            checked={rowSelection} onChange={e => setRowSelection(e.target.checked)} />
+          Row selection
+        </label>
+        {rowSelection && (
+          <span className="text-sm text-gray-500 font-medium">
+            {selectedKeys.length} selected
+          </span>
+        )}
         <div className="ml-auto flex gap-2">
           {['tailwind', 'bootstrap'].map(fw => (
             <button
@@ -115,7 +127,6 @@ function App() {
 
       {/* Table */}
       <AdvancedTable
-        key={`${framework}-${showFilters}-${showFooter}-${showRowDetail}`}
         data={DATA}
         columns={COLUMNS}
         uiFramework={framework}
@@ -129,6 +140,9 @@ function App() {
         footerSummaryConfig={{ enabled: showFooter, showColumnSummaries: true }}
         globalSearchPlaceholder="Search employees..."
         showRowDetail={showRowDetail}
+        enableRowSelection={rowSelection}
+        selectedRowKeys={selectedKeys}
+        onSelectionChange={setSelectedKeys}
       />
     </div>
   );

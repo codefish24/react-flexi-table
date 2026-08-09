@@ -18,8 +18,21 @@ function compareValues(aVal, bVal, direction) {
 }
 
 export function useTableData(
-  data, columns, enableSorting, enableFiltering, enableGlobalSearch,
-  enablePagination, defaultPageSize,
+  data,
+  columns,
+  {
+    enableSorting = true,
+    enableFiltering = false,
+    enableGlobalSearch = true,
+    enablePagination = true,
+    defaultPageSize = 10,
+    // Optional change callbacks — useful for server-side data / external state
+    onSortChange,
+    onFilterChange,
+    onGlobalSearchChange,
+    onPageChange,
+    onPageSizeChange,
+  } = {},
 ) {
   const [sortConfig, setSortConfig] = useState(null);
   const [filters, setFilters] = useState({});
@@ -27,35 +40,48 @@ export function useTableData(
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultPageSize ?? 10);
 
+  // Keep internal pageSize in sync when the defaultPageSize prop changes
+  useEffect(() => {
+    if (defaultPageSize != null && defaultPageSize > 0) {
+      setPageSize(defaultPageSize);
+    }
+  }, [defaultPageSize]);
+
   const handleSort = (key) => {
     if (!enableSorting) return;
-    setSortConfig(prev => {
-      if (prev?.key === key) return prev.direction === 'asc' ? { key, direction: 'desc' } : null;
-      return { key, direction: 'asc' };
-    });
+    // Same key toggles asc → desc → clear; a different key starts fresh asc
+    const next = sortConfig?.key === key
+      ? (sortConfig.direction === 'asc' ? { key, direction: 'desc' } : null)
+      : { key, direction: 'asc' };
+    setSortConfig(next);
+    onSortChange?.(key, next?.direction ?? null);
   };
 
   const handleFilter = (key, value) => {
     if (!enableFiltering) return;
-    setFilters(prev => {
-      const next = { ...prev };
-      // daterange value is an object { from, to }
-      if (value !== null && typeof value === 'object') {
-        if (!value.from && !value.to) {
-          delete next[key];
-        } else {
-          next[key] = value;
-        }
+    const next = { ...filters };
+    // daterange value is an object { from, to }
+    if (value !== null && typeof value === 'object') {
+      if (!value.from && !value.to) {
+        delete next[key];
       } else {
-        const normalizedValue = String(value ?? '').trim();
-        if (!normalizedValue) {
-          delete next[key];
-        } else {
-          next[key] = normalizedValue;
-        }
+        next[key] = value;
       }
-      return next;
-    });
+    } else {
+      const normalizedValue = String(value ?? '').trim();
+      if (!normalizedValue) {
+        delete next[key];
+      } else {
+        next[key] = normalizedValue;
+      }
+    }
+    setFilters(next);
+    onFilterChange?.(next);
+  };
+
+  const updateGlobalSearch = (value) => {
+    setGlobalSearch(value);
+    onGlobalSearchChange?.(value);
   };
 
   // Build a lookup of filterType per column key
@@ -131,12 +157,15 @@ export function useTableData(
   }, [processedData, enablePagination, safePage, pageSize]);
 
   const handlePageChange = (page) => {
-    setCurrentPage(Math.max(1, Math.min(page, totalPages)));
+    const clamped = Math.max(1, Math.min(page, totalPages));
+    setCurrentPage(clamped);
+    onPageChange?.(clamped);
   };
 
   const handlePageSizeChange = (size) => {
     setPageSize(size);
     setCurrentPage(1);
+    onPageSizeChange?.(size);
   };
 
   return {
@@ -153,6 +182,6 @@ export function useTableData(
     globalSearch,
     handleSort,
     handleFilter,
-    setGlobalSearch,
+    setGlobalSearch: updateGlobalSearch,
   };
 }
