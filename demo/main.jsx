@@ -25,6 +25,51 @@ const STATUS_COLORS = {
   Remote:   'bg-blue-100 text-blue-700',
 };
 
+// ── Tree data for collapsible demo ────────────────────────────────────────────
+const TREE_DATA = [
+  {
+    id: 1, name: 'Engineering', department: 'Engineering', headcount: 42, budget: 5200000,
+    children: [
+      {
+        id: 11, name: 'Frontend', department: 'Engineering', headcount: 18, budget: 2200000,
+        children: [
+          { id: 111, name: 'Alice Chen', department: 'Frontend', headcount: 6, budget: 750000, status: 'Active' },
+          { id: 112, name: 'Bob Smith', department: 'Frontend', headcount: 6, budget: 750000, status: 'Remote' },
+          { id: 113, name: 'Carol Jones', department: 'Frontend', headcount: 6, budget: 700000, status: 'Active' },
+        ],
+      },
+      {
+        id: 12, name: 'Backend', department: 'Engineering', headcount: 15, budget: 1800000,
+        children: [
+          { id: 121, name: 'David Kim', department: 'Backend', headcount: 8, budget: 1000000, status: 'Active' },
+          { id: 122, name: 'Eva Müller', department: 'Backend', headcount: 7, budget: 800000, status: 'On Leave' },
+        ],
+      },
+      {
+        id: 13, name: 'DevOps', department: 'Engineering', headcount: 9, budget: 1200000,
+        children: [
+          { id: 131, name: 'Frank Lee', department: 'DevOps', headcount: 5, budget: 650000, status: 'Active' },
+          { id: 132, name: 'Grace Wu', department: 'DevOps', headcount: 4, budget: 550000, status: 'Remote' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 2, name: 'Design', department: 'Design', headcount: 12, budget: 1500000,
+    children: [
+      { id: 21, name: 'Hank Patel', department: 'Design', headcount: 6, budget: 750000, status: 'Active' },
+      { id: 22, name: 'Iris Tanaka', department: 'Design', headcount: 6, budget: 750000, status: 'Remote' },
+    ],
+  },
+  {
+    id: 3, name: 'Marketing', department: 'Marketing', headcount: 18, budget: 2100000,
+    children: [
+      { id: 31, name: 'Jack Nguyen', department: 'Marketing', headcount: 9, budget: 1050000, status: 'Active' },
+      { id: 32, name: 'Karen White', department: 'Marketing', headcount: 9, budget: 1050000, status: 'On Leave' },
+    ],
+  },
+];
+
 // ── Column definitions ───────────────────────────────────────────────────────
 const COLUMNS = [
   { key: 'id',         title: '#',          width: 56,  align: 'center', sortable: true, headerCase: 'none' },
@@ -71,6 +116,35 @@ function App() {
   const [showRowDetail, setShowRowDetail] = useState(true);
   const [rowSelection, setRowSelection] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState([]);
+  const [showCollapsible, setShowCollapsible] = useState(true);
+
+  // Tree column definitions (no filters, just sortable display)
+  const TREE_COLUMNS = [
+    { key: 'name',       title: 'Name',       sortable: true, headerCase: 'title' },
+    { key: 'headcount',  title: 'Headcount',  width: 100, align: 'center', sortable: true, headerCase: 'title' },
+    {
+      key: 'budget',
+      title: 'Budget',
+      align: 'right',
+      sortable: true,
+      render: (val) => (
+        <span className="font-mono font-medium text-gray-800">
+          ${val.toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      title: 'Status',
+      width: 90,
+      sortable: true,
+      render: (val) => val ? (
+        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[val]}`}>
+          {val}
+        </span>
+      ) : null,
+    },
+  ];
 
   return (
     <div className="min-h-screen p-6 md:p-10">
@@ -103,6 +177,11 @@ function App() {
           <input type="checkbox" className="w-4 h-4 rounded accent-blue-500"
             checked={rowSelection} onChange={e => setRowSelection(e.target.checked)} />
           Row selection
+        </label>
+        <label className="flex items-center gap-2 text-sm text-gray-600 font-medium cursor-pointer select-none">
+          <input type="checkbox" className="w-4 h-4 rounded accent-blue-500"
+            checked={showCollapsible} onChange={e => setShowCollapsible(e.target.checked)} />
+          Collapsible tree
         </label>
         {rowSelection && (
           <span className="text-sm text-gray-500 font-medium">
@@ -144,6 +223,32 @@ function App() {
         selectedRowKeys={selectedKeys}
         onSelectionChange={setSelectedKeys}
       />
+
+      {/* Collapsible Tree Table */}
+      {showCollapsible && (
+        <div className="mt-10">
+          <div className="mb-4">
+            <h2 className="text-lg font-bold text-gray-900 mb-1">
+              Collapsible <span className="text-emerald-500">Tree Table</span>
+            </h2>
+            <p className="text-sm text-gray-500">
+              Expand departments and teams · 3 levels deep · sorted by name
+            </p>
+          </div>
+          <AdvancedTable
+            data={TREE_DATA}
+            columns={TREE_COLUMNS}
+            uiFramework={framework}
+            enableSorting={true}
+            enableGlobalSearch={true}
+            enableCollapsible={true}
+            defaultExpandedKeys={[1, 11]}
+            indentSize={24}
+            maxNestingDepth={3}
+            enablePagination={false}
+          />
+        </div>
+      )}
     </div>
   );
 }

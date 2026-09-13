@@ -2,7 +2,8 @@ import React from 'react';
 import { IconChevronLeft, IconChevronRight, IconChevronsLeft, IconChevronsRight } from './icons';
 
 export function PageNumbers({ currentPage, totalPages, onPageChange, styles }) {
-  if (totalPages <= 1) return null;
+  // totalPages is null in server mode when the total row count is unknown
+  if (totalPages == null || totalPages <= 1) return null;
 
   const pages = [];
   const delta = 2;
@@ -43,16 +44,46 @@ export function Pagination({
   endRow,
   currentPage,
   totalPages,
+  hasNextPage,
   pageSize,
   pageSizeOptions,
+  showFirstPageButton = true,
+  showLastPageButton = true,
   styles,
   onPageChange,
   onPageSizeChange,
 }) {
+  // Options may be plain numbers or { value, label } objects (e.g. -1 → 'All').
+  // Entries without a usable value are dropped (they would produce NaN), and
+  // the current page size is always included so the select never renders blank.
+  const normalizedOptions = (() => {
+    const seen = new Set();
+    const options = [];
+    const push = (value, label) => {
+      if (!Number.isFinite(value) || (value !== -1 && value <= 0) || seen.has(value)) return;
+      seen.add(value);
+      options.push({ value, label });
+    };
+    pageSizeOptions.forEach(opt => {
+      if (opt != null && typeof opt === 'object') push(opt.value, opt.label);
+      else push(opt, `${opt} / page`);
+    });
+    if (Number.isFinite(pageSize)) push(pageSize, pageSize === -1 ? 'All' : `${pageSize} / page`);
+    return options;
+  })();
+  const isFirstPage = currentPage === 1;
+  const isLastPage = totalPages != null
+    ? currentPage === totalPages
+    : !hasNextPage; // unknown total — infer from a full page of rows
+
   return (
     <div className={styles.pagination}>
       <span className={styles.paginationInfo}>
-        {totalRows === 0 ? 'No results' : `Showing ${startRow}–${endRow} of ${totalRows}`}
+        {endRow === 0
+          ? 'No results'
+          : totalRows == null
+            ? `Showing ${startRow}–${endRow}`
+            : `Showing ${startRow}–${endRow} of ${totalRows}`}
       </span>
       <div className={styles.paginationControls}>
         <select
@@ -61,28 +92,32 @@ export function Pagination({
           onChange={(e) => onPageSizeChange(Number(e.target.value))}
           aria-label="Rows per page"
         >
-          {pageSizeOptions.map(size => (
-            <option key={size} value={size}>{size} / page</option>
+          {normalizedOptions.map(opt => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </select>
+        {showFirstPageButton && (
+          <button type="button" className={styles.paginationButton}
+            onClick={() => onPageChange(1)} disabled={isFirstPage} aria-label="First page">
+            <IconChevronsLeft />
+          </button>
+        )}
         <button type="button" className={styles.paginationButton}
-          onClick={() => onPageChange(1)} disabled={currentPage === 1} aria-label="First page">
-          <IconChevronsLeft />
-        </button>
-        <button type="button" className={styles.paginationButton}
-          onClick={() => onPageChange(currentPage - 1)} disabled={currentPage === 1} aria-label="Previous page">
+          onClick={() => onPageChange(currentPage - 1)} disabled={isFirstPage} aria-label="Previous page">
           <IconChevronLeft />
         </button>
         <PageNumbers currentPage={currentPage} totalPages={totalPages}
           onPageChange={onPageChange} styles={styles} />
         <button type="button" className={styles.paginationButton}
-          onClick={() => onPageChange(currentPage + 1)} disabled={currentPage === totalPages} aria-label="Next page">
+          onClick={() => onPageChange(currentPage + 1)} disabled={isLastPage} aria-label="Next page">
           <IconChevronRight />
         </button>
-        <button type="button" className={styles.paginationButton}
-          onClick={() => onPageChange(totalPages)} disabled={currentPage === totalPages} aria-label="Last page">
-          <IconChevronsRight />
-        </button>
+        {showLastPageButton && totalPages != null && (
+          <button type="button" className={styles.paginationButton}
+            onClick={() => onPageChange(totalPages)} disabled={isLastPage} aria-label="Last page">
+            <IconChevronsRight />
+          </button>
+        )}
       </div>
     </div>
   );

@@ -7,6 +7,14 @@ export type SortConfig = { key: string; direction: SortDirection } | null;
 export type Align = 'left' | 'center' | 'right';
 export type Framework = 'tailwind' | 'bootstrap';
 export type RowKey = string | number;
+export type PaginationMode = 'client' | 'server';
+/** A page size dropdown option — a plain number or a custom-labeled value (use -1 for "all rows") */
+export type PageSizeOption = number | { value: number; label: ReactNode };
+/** Custom sort icon — a static element or a render function with sort state */
+export type AdvancedTableSortIcon =
+  | ReactNode
+  | ((props: { direction: SortDirection | null; active: boolean }) => ReactNode);
+
 
 export interface FontSizeValue {
   wrapper: string;
@@ -21,6 +29,12 @@ export interface Column<T = Record<string, unknown>> {
   title: string;
   /** Allow sorting on this column (default: true) */
   sortable?: boolean;
+  /** Initial/default sort direction for this column (default: 'asc') */
+  sortDirection?: SortDirection;
+  /** Hide the sort icon when this column is not the active sort (default: false) */
+  hideSortIcon?: boolean;
+  /** Custom sort icon — ReactNode or render function receiving { direction, active } */
+  sortIcon?: ReactNode | ((props: { direction: SortDirection | null; active: boolean }) => ReactNode);
   /** Show a filter input (requires enableFiltering) */
   filterable?: boolean;
   /** Filter input type (default: 'text') */
@@ -60,8 +74,22 @@ export interface AdvancedTableProps<T = Record<string, unknown>> {
   enablePagination?: boolean;
   /** Rows shown per page */
   defaultPageSize?: number;
-  /** Page size dropdown options */
-  pageSizeOptions?: number[];
+  /** Page size dropdown options; use { value: -1, label: 'All' } to offer all rows */
+  pageSizeOptions?: PageSizeOption[];
+  /** 'client' paginates `data` locally; 'server' treats `data` as the already-paginated current page (default: 'client') */
+  paginationMode?: PaginationMode;
+  /** Authoritative row count in server mode; omit when the total is unknown (hides "of N") */
+  totalRows?: number;
+  /** Show the first-page button (default: true) */
+  showFirstPageButton?: boolean;
+  /** Show the last-page button (default: true) */
+  showLastPageButton?: boolean;
+  /** Default sort direction used when a column becomes active (default: 'asc') */
+  defaultSortDirection?: SortDirection;
+  /** Hide the sort icon on inactive columns (default: false) */
+  hideSortIcons?: boolean;
+  /** Custom sort icon for all columns; ReactNode or render function receiving { direction, active } */
+  sortIcon?: AdvancedTableSortIcon;
   /** 'tailwind' or 'bootstrap' */
   uiFramework?: Framework;
   /** CSS class applied to the container */
@@ -88,6 +116,25 @@ export interface AdvancedTableProps<T = Record<string, unknown>> {
   selectedRowKeys?: RowKey[];
   /** Fired whenever the selection changes — (keys) */
   onSelectionChange?: (keys: RowKey[]) => void;
+  // Collapsible rows
+  /** Enable expand/collapse for rows with children (default: false) */
+  enableCollapsible?: boolean;
+  /** Field name for child rows in data (default: 'children') */
+  childrenKey?: string;
+  /** Custom function to get children from a row — (row) => row[] */
+  getRowChildren?: (row: T) => T[] | null;
+  /** Controlled expanded row keys */
+  expandedRowKeys?: RowKey[];
+  /** Fired when expanded rows change — (expandedKeys) */
+  onExpandChange?: (expandedKeys: RowKey[]) => void;
+  /** Initial expanded keys in uncontrolled mode */
+  defaultExpandedKeys?: RowKey[];
+  /** Custom expand/collapse icon — ReactNode or render function receiving { expanded } */
+  expandIcon?: ReactNode | ((props: { expanded: boolean }) => ReactNode);
+  /** Pixels per nesting level for indent (default: 24) */
+  indentSize?: number;
+  /** Maximum nesting depth to render */
+  maxNestingDepth?: number;
   // Change callbacks — useful for server-side data / external state
   /** Fired on sort toggle — (key, direction | null) */
   onSortChange?: (key: string, direction: SortDirection | null) => void;

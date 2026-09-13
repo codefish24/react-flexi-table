@@ -13,6 +13,9 @@ A modern, lightweight React data table with sorting, global search, typed column
 - **Global search** — instant full-table search across all columns
 - **Typed column filters** — text, select, number, date, date range, boolean — opt-in per column
 - **Pagination** — built-in page navigation with page-size selector
+- **Server-side pagination** — `paginationMode="server"` trusts your data as the current page
+- **Collapsible tree rows** — expandable hierarchies with tree-aware search and filters
+- **Row selection** — checkbox column with select-all, controlled or uncontrolled
 - **Footer summaries** — computed over all filtered rows (not just current page)
 - **Custom cell rendering** — full control via `col.render`
 - **Per-column styles** — `align`, `width`, `minWidth`, `cellClassName`, `headerClassName`
@@ -74,7 +77,11 @@ export default function App() {
 | `enableGlobalSearch` | `boolean` | `true` | Show global search bar |
 | `enablePagination` | `boolean` | `true` | Show pagination bar |
 | `defaultPageSize` | `number` | `10` | Rows shown per page |
-| `pageSizeOptions` | `number[]` | `[10, 25, 50, 100]` | Page size dropdown options |
+| `pageSizeOptions` | `(number \| object)[]` | `[10, 25, 50, 100]` | Page size dropdown options — use `{ value: -1, label: 'All' }` to offer all rows |
+| `paginationMode` | `string` | `'client'` | `'client'` paginates `data` locally; `'server'` treats `data` as the already-paginated current page |
+| `totalRows` | `number` | — | Authoritative row count in `server` mode; omit when the total is unknown (hides "of N") |
+| `showFirstPageButton` | `boolean` | `true` | Show the first-page button |
+| `showLastPageButton` | `boolean` | `true` | Show the last-page button |
 | `enableFooter` | `boolean` | `false` | Show footer row (legacy — see `footerSummaryConfig.enabled`) |
 | `footerSummaryConfig` | `object` | `{ showColumnSummaries: true }` | Footer options — `enabled` turns the footer on; it takes precedence over `enableFooter`, so you only need to set one |
 | `uiFramework` | `string` | `'tailwind'` | `'tailwind'` or `'bootstrap'` |
@@ -89,6 +96,15 @@ export default function App() {
 | `enableRowSelection` | `boolean` | `false` | Show a checkbox column for row selection |
 | `selectedRowKeys` | `array` | — | Controlled selected row keys `(string\|number)[]` |
 | `onSelectionChange` | `function` | — | `(keys) => void` — fired whenever the selection changes |
+| `enableCollapsible` | `boolean` | `false` | Enable expand/collapse for rows with children (tree view) |
+| `childrenKey` | `string` | `'children'` | Field name for child rows in data |
+| `getRowChildren` | `function` | — | `(row) => row[]` — custom children accessor (wins over `childrenKey`) |
+| `expandedRowKeys` | `array` | — | Controlled expanded row keys |
+| `onExpandChange` | `function` | — | `(expandedKeys) => void` — fired when expansion changes |
+| `defaultExpandedKeys` | `array` | `[]` | Initial expanded keys (uncontrolled mode) |
+| `expandIcon` | `ReactNode \| function` | — | Custom expand/collapse icon, or `({ expanded }) => ReactNode` |
+| `indentSize` | `number` | `24` | Pixels of indent per nesting level |
+| `maxNestingDepth` | `number` | — | Maximum nesting depth to render (deeper children are hidden, no toggle shown) |
 | `onSortChange` | `function` | — | `(key, direction \| null) => void` — fired on sort toggle |
 | `onFilterChange` | `function` | — | `(filters) => void` — fired when a column filter changes |
 | `onGlobalSearchChange` | `function` | — | `(term) => void` — fired when the global search term changes |
@@ -139,7 +155,26 @@ export default function App() {
   columns={columns}
   enablePagination={true}
   defaultPageSize={25}
-  pageSizeOptions={[25, 50, 100]}
+  pageSizeOptions={[25, 50, 100, { value: -1, label: 'All' }]}
+/>
+```
+
+### Server-side pagination
+
+With `paginationMode="server"` the table treats `data` as the already-paginated
+current page — no local slicing, filtering, or page resets on refetch. Pass the
+authoritative count via `totalRows`; omit it when the total is unknown and the
+info bar shows `Showing 1–25` without "of N" (the last page is inferred from the
+first not-full page).
+
+```jsx
+<AdvancedTable
+  data={pageRows}            // just the rows for the current page
+  columns={columns}
+  paginationMode="server"
+  totalRows={totalCount}     // omit when unknown
+  onPageChange={(page) => fetchPage(page)}
+  onPageSizeChange={(size) => fetchPage(1, size)}
 />
 ```
 
@@ -386,6 +421,40 @@ const [selected, setSelected] = useState([]);
 - `onSelectionChange` receives `(string | number)[]` keys for all selected rows, across pages
 - The header checkbox selects / deselects all rows on the current page
 - Pass `selectedRowKeys={[...]}` to control the selection from outside (controlled mode)
+
+### Collapsible tree rows
+
+Give rows a `children` array (or a custom accessor) and turn on `enableCollapsible`:
+
+```jsx
+const data = [
+  {
+    id: 1, name: 'Engineering',
+    children: [
+      { id: 11, name: 'Frontend' },
+      { id: 12, name: 'Backend' },
+    ],
+  },
+  { id: 2, name: 'Design' },
+];
+
+<AdvancedTable
+  data={data}
+  columns={columns}
+  enableCollapsible={true}
+  defaultExpandedKeys={[1]}   // start with Engineering expanded
+  indentSize={24}             // px of indent per level
+  onExpandChange={(keys) => console.log(keys)}
+/>
+```
+
+- Rows with children get an expand/collapse toggle in a leading gutter column
+- `getRowChildren={(row) => row.subItems}` reads children from any field shape
+- `maxNestingDepth` hides levels beyond the limit (rows at the limit show no toggle)
+- Global search and column filters are tree-aware: a row survives if it matches
+  or any of its descendants does, so matching child rows keep their ancestors on screen
+- The select-all checkbox covers every visible row, including expanded children
+- Pass `expandedRowKeys={[...]}` to control expansion from outside (controlled mode)
 
 ### Change callbacks (server-side data)
 

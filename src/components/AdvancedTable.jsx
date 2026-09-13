@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect, useState, useRef } from 'react';
+import React, { useMemo, useEffect, useState, useRef, useCallback } from 'react';
 import { useTableData } from '../hooks/useTableData';
 import { TableHeader } from './TableHeader';
 import { TableFooter } from './TableFooter';
@@ -6,6 +6,21 @@ import { Pagination } from './Pagination';
 import { isDev } from '../utils/isDev';
 import { resolveFontSize } from '../utils/fontSize';
 import { getFrameworkStyles } from '../styles/frameworkStyles';
+
+/** Default expand/collapse chevron — rotates 90° when expanded */
+const DefaultExpandIcon = ({ expanded }) => (
+  <svg
+    width="14" height="14" viewBox="0 0 16 16" fill="none"
+    style={{
+      transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)',
+      transition: 'transform 0.15s ease',
+      flexShrink: 0,
+    }}
+    aria-hidden="true"
+  >
+    <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 
 export function AdvancedTable({
   data = [],
@@ -17,6 +32,13 @@ export function AdvancedTable({
   enablePagination = true,         // default: pagination ON
   defaultPageSize = 10,
   pageSizeOptions = [10, 25, 50, 100],
+  paginationMode = 'client',       // 'client' slices data locally; 'server' trusts data as the current page
+  totalRows: totalRowsProp,        // authoritative count in server mode (omit when unknown)
+  showFirstPageButton = true,      // default: first-page button ON
+  showLastPageButton = true,       // default: last-page button ON
+  defaultSortDirection = 'asc',    // default sort direction when a column becomes active
+  hideSortIcons = false,           // hide sort arrows on inactive columns
+  sortIcon,                        // custom sort icon — ReactNode or ({ direction, active }) => ReactNode
   uiFramework = 'tailwind',
   fontFamily = 'font-inter',
   fontSize = 'md',                 // 'sm' | 'md' | 'lg' | { wrapper, header, body }
@@ -31,6 +53,16 @@ export function AdvancedTable({
   enableRowSelection = false,      // default: row selection OFF
   selectedRowKeys,                 // controlled selection keys (optional)
   onSelectionChange,               // (keys) => void
+  // Collapsible rows
+  enableCollapsible = false,       // default: collapsible OFF
+  childrenKey = 'children',        // field name for child rows in data
+  getRowChildren,                  // custom function: (row) => row[]
+  expandedRowKeys,                 // controlled expanded keys (optional)
+  onExpandChange,                  // (expandedKeys) => void
+  defaultExpandedKeys = [],        // initial expanded keys (uncontrolled mode)
+  expandIcon,                      // custom expand/collapse icon — ReactNode or ({ expanded }) => ReactNode
+  indentSize = 24,                 // pixels per nesting level
+  maxNestingDepth,                 // optional: max nesting levels to render
   // Change callbacks (for server-side data / external state)
   onSortChange,
   onFilterChange,
@@ -96,6 +128,7 @@ export function AdvancedTable({
     totalPages,
     currentPage,
     pageSize,
+    hasNextPage,
     handlePageChange,
     handlePageSizeChange,
     sortConfig,
@@ -110,6 +143,12 @@ export function AdvancedTable({
     enableGlobalSearch,
     enablePagination,
     defaultPageSize,
+    defaultSortDirection,
+    paginationMode,
+    totalRows: totalRowsProp,
+    enableCollapsible,
+    childrenKey,
+    getRowChildren,
     onSortChange,
     onFilterChange,
     onGlobalSearchChange,
@@ -131,11 +170,13 @@ export function AdvancedTable({
     [uiFramework, fontFamily],
   );
 
-  const resolveRowKey = (row, idx) => {
+  // `fallbackPath` lets tree children build structural keys (`parent.siblingIndex`)
+  // that stay stable when sibling branches expand/collapse
+  const resolveRowKey = useCallback((row, idx, fallbackPath) => {
     if (typeof getRowKey === 'function') return getRowKey(row, idx);
     if (row?.id != null) return row.id;
-    return `${idx}-${columns.map((col) => row?.[col.key]).join('|')}`;
-  };
+    return `${fallbackPath ?? idx}-${columns.map((col) => row?.[col.key]).join('|')}`;
+  }, [getRowKey, columns]);
 
   // Resolve row detail
   const resolveRowDetail = (row) => {
@@ -148,6 +189,67 @@ export function AdvancedTable({
 
     return row?.[effectiveRowDetailKey] || null;
   };
+
+  // ── Collapsible rows ────────────────────────────────────────────────────────
+  const [internalExpandedKeys, setInternalExpandedKeys] = useState(defaultExpandedKeys);
+  const expandedKeys = expandedRowKeys ?? internalExpandedKeys;
+  const expandedKeysSet = useMemo(() => new Set(expandedKeys), [expandedKeys]);
+
+  /** Get children from a row — custom function wins, then childrenKey field */
+  const getChildrenOf = useCallback((row) => {
+    if (typeof getRowChildren === 'function') return getRowChildren(row);
+    return row?.[childrenKey] || null;
+  }, [getRowChildren, childrenKey]);
+
+  const toggleExpand = useCallback((key) => {
+    const next = new Set(expandedKeys);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    const nextArr = [...next];
+    setInternalExpandedKeys(nextArr);
+    onExpandChange?.(nextArr);
+  }, [expandedKeys, onExpandChange]);
+
+  /** Flatten tree data into a display list with depth info, respecting expanded
+   *  state. Returns [{ row, depth, rowKey, hasChildren }] in display order.
+   *  Child keys fall back to a structural path (stable across sibling
+   *  expand/collapse); cycles in the data are cut at the first repeated key. */
+  const flattenTree = useCallback((rows) => {
+    if (!enableCollapsible) return [];
+    const result = [];
+    const walk = (currentRows, depth, path, ancestors) => {
+      if (!Array.isArray(currentRows)) return;
+      if (maxNestingDepth != null && depth > maxNestingDepth) return;
+      currentRows.forEach((row, localIdx) => {
+        const rowKey = resolveRowKey(row, result.length, `${path}${localIdx}`);
+        if (ancestors.has(rowKey)) return; // cycle guard — never recurse into a row twice
+        const children = getChildrenOf(row);
+        // Children past maxNestingDepth can never render — don't offer a toggle
+        const canExpand = maxNestingDepth == null || depth < maxNestingDepth;
+        const hasChildren = canExpand && Array.isArray(children) && children.length > 0;
+        result.push({ row, depth, rowKey, hasChildren });
+        if (hasChildren && expandedKeysSet.has(rowKey)) {
+          ancestors.add(rowKey);
+          walk(children, depth + 1, `${path}${localIdx}.`, ancestors);
+          ancestors.delete(rowKey);
+        }
+      });
+    };
+    walk(rows, 0, '', new Set());
+    return result;
+  }, [enableCollapsible, getChildrenOf, expandedKeysSet, resolveRowKey, maxNestingDepth]);
+
+  // Rows to render in the body: the flattened tree when collapsible, otherwise
+  // the paginated slice — wrapped uniformly so selection and rendering share
+  // one code path. displayData is the top-level paginated slice.
+  const bodyRows = useMemo(() => {
+    if (enableCollapsible) return flattenTree(displayData);
+    return displayData.map((row, idx) => ({
+      row,
+      depth: 0,
+      rowKey: resolveRowKey(row, idx),
+      hasChildren: false,
+    }));
+  }, [enableCollapsible, flattenTree, displayData, resolveRowKey]);
 
   // ── Row selection ───────────────────────────────────────────────────────────
   const [internalSelectedKeys, setInternalSelectedKeys] = useState([]);
@@ -165,28 +267,46 @@ export function AdvancedTable({
     commitSelection([...next]);
   };
 
+  // Select-all covers every row on screen — including expanded child rows
   const toggleSelectAll = (checked) => {
-    const pageKeys = displayData.map((row, idx) => resolveRowKey(row, idx));
     const next = new Set(selectedKeys);
-    pageKeys.forEach(key => (checked ? next.add(key) : next.delete(key)));
+    bodyRows.forEach(({ rowKey }) => (checked ? next.add(rowKey) : next.delete(rowKey)));
     commitSelection([...next]);
   };
 
-  const allSelected = displayData.length > 0 &&
-    displayData.every((row, idx) => selectedKeysSet.has(resolveRowKey(row, idx)));
-  const someSelected = displayData.some((row, idx) => selectedKeysSet.has(resolveRowKey(row, idx)));
+  const allSelected = bodyRows.length > 0 &&
+    bodyRows.every(({ rowKey }) => selectedKeysSet.has(rowKey));
+  const someSelected = bodyRows.some(({ rowKey }) => selectedKeysSet.has(rowKey));
+
+  // Prepend an expand/collapse column when collapsible is enabled
+  const collapsibleColumns = useMemo(() => {
+    if (!enableCollapsible) return columns;
+    return [
+      { key: '__expand__', title: '', width: 40, headerCase: 'none', sortable: false, expandColumn: true },
+      ...columns,
+    ];
+  }, [enableCollapsible, columns]);
 
   // Prepend a narrow selection column when row selection is enabled
   const renderedColumns = useMemo(() => {
-    if (!enableRowSelection) return columns;
+    if (!enableRowSelection) return collapsibleColumns;
     return [
       { key: '__selection__', title: '', width: 44, headerCase: 'none', sortable: false, selectionColumn: true },
-      ...columns,
+      ...collapsibleColumns,
     ];
-  }, [enableRowSelection, columns]);
+  }, [enableRowSelection, collapsibleColumns]);
 
-  const startRow = totalRows === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const endRow = Math.min(currentPage * pageSize, totalRows);
+  // Row range shown in the pagination bar. Works with pageSize -1 ("all rows")
+  // and server mode (offset is derived from page * pageSize, not local slicing).
+  // An empty page reports 0–0 ("No results"), never a phantom range.
+  const pageOffset = pageSize === -1 ? 0 : (currentPage - 1) * pageSize;
+  const startRow = displayData.length === 0 ? 0 : pageOffset + 1;
+  const rawEndRow = pageOffset + displayData.length;
+  const endRow = displayData.length === 0
+    ? 0
+    : totalRows != null
+      ? Math.min(rawEndRow, totalRows)
+      : rawEndRow;
 
   return (
     <div className={styles.container} style={{ fontSize: resolvedFontSize.wrapper }}>
@@ -216,11 +336,13 @@ export function AdvancedTable({
                        allSelected={allSelected}
                        someSelected={someSelected}
                        onToggleSelectAll={toggleSelectAll}
-                       totalRows={totalRows} />
+                       totalRows={totalRows}
+                       hideSortIcons={hideSortIcons}
+                       globalSortIcon={sortIcon} />
           <tbody>
-            {displayData.map((row, idx) => {
-              const rowKey = resolveRowKey(row, idx);
+            {bodyRows.map(({ row, depth, rowKey, hasChildren }, displayIdx) => {
               const detail = resolveRowDetail(row);
+              const isExpanded = expandedKeysSet.has(rowKey);
               return (
                 <React.Fragment key={rowKey}>
                   <tr className={[
@@ -235,15 +357,56 @@ export function AdvancedTable({
                           className={styles.selectionCheckbox}
                           checked={selectedKeysSet.has(rowKey)}
                           onChange={() => toggleRowSelection(rowKey)}
-                          aria-label={`Select row ${idx + 1}`}
+                          aria-label={`Select row ${displayIdx + 1}`}
                         />
                       </td>
                     )}
-                    {columns.map(col => (
+                    {enableCollapsible && (
+                      <td
+                        className={[styles.tableCell, 'rft-expand-cell'].filter(Boolean).join(' ')}
+                        style={{ width: 40, textAlign: 'center', padding: 0 }}
+                      >
+                        {hasChildren ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleExpand(rowKey)}
+                            className="rft-expand-toggle"
+                            aria-label={isExpanded ? 'Collapse row' : 'Expand row'}
+                            aria-expanded={isExpanded}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              cursor: 'pointer',
+                              padding: '0.5rem',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: 'inherit',
+                              lineHeight: 1,
+                            }}
+                          >
+                            {typeof expandIcon === 'function'
+                              ? expandIcon({ expanded: isExpanded })
+                              : expandIcon || <DefaultExpandIcon expanded={isExpanded} />}
+                          </button>
+                        ) : null}
+                      </td>
+                    )}
+                    {columns.map((col, colIdx) => (
                       <td
                         key={col.key}
                         className={[styles.tableCell, col.cellClassName, detail ? 'pb-0' : ''].filter(Boolean).join(' ')}
-                        style={{ textAlign: col.align, width: col.width, minWidth: col.minWidth, fontSize: resolvedFontSize.body, paddingBottom: detail ? '0' : undefined, borderBottom: detail ? 'none' : undefined }}
+                        style={{
+                          textAlign: col.align,
+                          width: col.width,
+                          minWidth: col.minWidth,
+                          fontSize: resolvedFontSize.body,
+                          paddingLeft: colIdx === 0 && depth > 0
+                            ? `${(depth * indentSize) + 12}px`
+                            : undefined,
+                          paddingBottom: detail ? '0' : undefined,
+                          borderBottom: detail ? 'none' : undefined,
+                        }}
                       >
                         {col.render ? col.render(row[col.key], row) : row[col.key]}
                       </td>
@@ -271,7 +434,7 @@ export function AdvancedTable({
               </tr>
             )}
           </tbody>
-          {footerEnabled && totalRows > 0 && (
+          {footerEnabled && processedData.length > 0 && (
             <TableFooter
               columns={renderedColumns}
               summaries={summaries}
@@ -290,8 +453,11 @@ export function AdvancedTable({
           endRow={endRow}
           currentPage={currentPage}
           totalPages={totalPages}
+          hasNextPage={hasNextPage}
           pageSize={pageSize}
           pageSizeOptions={pageSizeOptions}
+          showFirstPageButton={showFirstPageButton}
+          showLastPageButton={showLastPageButton}
           styles={styles}
           onPageChange={handlePageChange}
           onPageSizeChange={handlePageSizeChange}

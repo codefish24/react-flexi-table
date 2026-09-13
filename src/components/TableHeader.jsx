@@ -147,6 +147,7 @@ export function TableHeader({
   columns, sortConfig, filters, enableSorting, enableFiltering,
   onSort, onFilter, uiFramework, styles, fontSize,
   enableRowSelection, allSelected, someSelected, onToggleSelectAll, totalRows,
+  hideSortIcons, globalSortIcon,
 }) {
   const getAriaSort = (columnKey, sortable) => {
     if (!enableSorting || !sortable) return 'none';
@@ -154,11 +155,29 @@ export function TableHeader({
     return sortConfig.direction === 'asc' ? 'ascending' : 'descending';
   };
 
-  const getSortIcon = (key) => {
+  // Resolve the icon for a given column — column.sortIcon > globalSortIcon > default SVG
+  const getSortIcon = (col) => {
     if (!enableSorting) return null;
+    const key = col.key;
     const isActive = sortConfig?.key === key;
-    const isAsc = isActive && sortConfig.direction === 'asc';
-    const isDesc = isActive && sortConfig.direction === 'desc';
+    const direction = isActive ? sortConfig.direction : null;
+    const active = isActive;
+
+    // Column-level: hide when inactive and hideSortIcon is set
+    if (col.hideSortIcon && !active) return null;
+    // Global-level: hide when inactive and hideSortIcons is set
+    if (hideSortIcons && !active) return null;
+
+    // Column-level custom icon takes precedence
+    const icon = col.sortIcon ?? globalSortIcon;
+    if (icon) {
+      const rendered = typeof icon === 'function' ? icon({ direction, active }) : icon;
+      return <span className={styles.sortIcon} aria-hidden="true">{rendered}</span>;
+    }
+
+    // Default dual-arrow SVG
+    const isAsc = active && direction === 'asc';
+    const isDesc = active && direction === 'desc';
     return (
       <span className={styles.sortIcon} aria-hidden="true">
         <svg width="12" height="12" viewBox="0 0 12 16" fill="none">
@@ -176,6 +195,14 @@ export function TableHeader({
     <thead className={uiFramework === 'tailwind' ? styles.tableHeader : ''}>
       <tr>
         {columns.map(col => {
+          // Expand-gutter column — narrow with no padding so it lines up with
+          // the hand-rendered expand cells in the body
+          if (col.expandColumn) {
+            return (
+              <th key={col.key} scope="col" className={thClass} style={{ width: col.width, padding: 0 }} />
+            );
+          }
+
           // Row-selection column (rendered first when enableRowSelection)
           if (col.selectionColumn) {
             return (
@@ -210,7 +237,7 @@ export function TableHeader({
                     aria-label={`Sort by ${col.title}`}
                   >
                     {headerText}
-                    {getSortIcon(col.key)}
+                    {getSortIcon(col)}
                   </button>
                 ) : (
                   <span>{headerText}</span>
