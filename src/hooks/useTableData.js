@@ -4,17 +4,32 @@ function compareValues(aVal, bVal, direction) {
   const directionMultiplier = direction === 'asc' ? 1 : -1;
 
   if (aVal == null && bVal == null) return 0;
-  if (aVal == null) return 1 * directionMultiplier;
-  if (bVal == null) return -1 * directionMultiplier;
+  // Empty values always sink to the bottom, regardless of direction
+  if (aVal == null) return 1;
+  if (bVal == null) return -1;
 
   if (typeof aVal === 'number' && typeof bVal === 'number') {
     return (aVal - bVal) * directionMultiplier;
+  }
+
+  if (aVal instanceof Date && bVal instanceof Date) {
+    return (aVal.getTime() - bVal.getTime()) * directionMultiplier;
   }
 
   return String(aVal).localeCompare(String(bVal), undefined, {
     numeric: true,
     sensitivity: 'base',
   }) * directionMultiplier;
+}
+
+// Calendar-day key (YYYY-MM-DD) so range checks compare whole days without
+// mixing UTC-parsed date-only strings with local-time bounds.
+function toDateKey(value) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+  const d = value instanceof Date ? value : new Date(value);
+  if (isNaN(d)) return null;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 // -1 means "show all rows"; anything else must be a positive number.
@@ -167,13 +182,13 @@ export function useTableData(
               ok = Number(rowVal) === Number(filterVal);
               break;
             case 'date':
-              ok = String(rowVal).startsWith(String(filterVal));
+              ok = (toDateKey(rowVal) ?? String(rowVal)).startsWith(String(filterVal));
               break;
             case 'daterange': {
-              const rowDate = new Date(rowVal);
-              if (isNaN(rowDate)) return false;
-              ok = (!filterVal.from || new Date(rowVal) >= new Date(filterVal.from))
-                && (!filterVal.to || new Date(rowVal) <= new Date(filterVal.to + 'T23:59:59'));
+              const rowKey = toDateKey(rowVal);
+              if (!rowKey) return false;
+              ok = (!filterVal.from || rowKey >= filterVal.from)
+                && (!filterVal.to || rowKey <= filterVal.to);
               break;
             }
             case 'text':
@@ -190,11 +205,19 @@ export function useTableData(
     // descendant, swapping in the filtered child arrays so only matching
     // branches render. (With a custom getRowChildren there is no field to
     // write back to, so matched parents keep their children untouched.)
-    const filterTree = (rows) => rows.reduce((kept, row) => {
+    // `ancestors` tracks objects on the current path so cyclic references are
+    // cut instead of recursing forever.
+    const filterTree = (rows, ancestors = new Set()) => rows.reduce((kept, row) => {
+      if (ancestors.has(row)) return kept;
       const children = typeof getRowChildren === 'function'
         ? getRowChildren(row)
         : row?.[childrenKey] || null;
-      const keptChildren = Array.isArray(children) ? filterTree(children) : null;
+      let keptChildren = null;
+      if (Array.isArray(children)) {
+        ancestors.add(row);
+        keptChildren = filterTree(children, ancestors);
+        ancestors.delete(row);
+      }
       if (matches(row) || (keptChildren && keptChildren.length > 0)) {
         kept.push(
           !getRowChildren && Array.isArray(children)
@@ -214,7 +237,17 @@ export function useTableData(
     }
 
     if (sortConfig && enableSorting) {
-      result.sort((a, b) => compareValues(a[sortConfig.key], b[sortConfig.key], sortConfig.direction));
+      const compare = (a, b) => compareValues(a[sortConfig.key], b[sortConfig.key], sortConfig.direction);
+      // Children are sorted per level; a custom getRowChildren has no field to write back to.
+      const sortTree = (rows, ancestors = new Set()) => [...rows].sort(compare).map((row) => {
+        const children = row?.[childrenKey];
+        if (!Array.isArray(children) || children.length === 0 || ancestors.has(row)) return row;
+        ancestors.add(row);
+        const sorted = { ...row, [childrenKey]: sortTree(children, ancestors) };
+        ancestors.delete(row);
+        return sorted;
+      });
+      result = enableCollapsible && !getRowChildren ? sortTree(result) : result.sort(compare);
     }
     return result;
   }, [data, sortConfig, filters, globalSearch, columns, enableSorting, enableFiltering, enableGlobalSearch, colConfigMap, isServerMode, enableCollapsible, childrenKey, getRowChildren]);

@@ -105,6 +105,8 @@ function FilterInput({ col, filters, onFilter, styles }) {
 }
 
 function transformCase(text, caseType) {
+  // Titles may be omitted or passed as React nodes — render those untouched
+  if (typeof text !== 'string') return text ?? '';
   switch (caseType) {
     case 'uppercase':
       return text.toUpperCase();
@@ -112,7 +114,7 @@ function transformCase(text, caseType) {
       return text.toLowerCase();
     case 'title':
       return text.replace(/\w\S*/g, (txt) =>
-        txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase()
+        txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase()
       );
     case 'sentence':
       return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();

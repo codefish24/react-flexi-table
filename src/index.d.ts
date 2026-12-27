@@ -51,6 +51,12 @@ export interface Column<T = Record<string, unknown>> {
   headerClassName?: string;
   cellClassName?: string;
   headerCase?: HeaderCase;
+  /** Allow hiding this column from the Columns menu (default: true) */
+  hideable?: boolean;
+  /** Include this column in CSV export (default: true) */
+  exportable?: boolean;
+  /** Value written to CSV instead of the raw field — (value, row) */
+  exportValue?: (value: unknown, row: T) => unknown;
 }
 
 export interface FooterSummaryConfig {
@@ -146,6 +152,91 @@ export interface AdvancedTableProps<T = Record<string, unknown>> {
   onPageChange?: (page: number) => void;
   /** Fired when the page size changes — (size) */
   onPageSizeChange?: (size: number) => void;
+  // Column visibility
+  /** Show a "Columns" menu to hide / show columns (default: false) */
+  enableColumnVisibility?: boolean;
+  /** Controlled hidden column keys */
+  hiddenColumns?: string[];
+  /** Initially hidden column keys (uncontrolled mode) */
+  defaultHiddenColumns?: string[];
+  /** Fired when a column is hidden or shown — (hiddenKeys) */
+  onColumnVisibilityChange?: (hiddenKeys: string[]) => void;
+  /** Label for 
+
+export interface UseTableDataOptions<T = Record<string, unknown>> {
+  enableSorting?: boolean;
+  enableFiltering?: boolean;
+  enableGlobalSearch?: boolean;
+  enablePagination?: boolean;
+  defaultPageSize?: number;
+  defaultSortDirection?: SortDirection;
+  paginationMode?: PaginationMode;
+  totalRows?: number;
+  enableCollapsible?: boolean;
+  childrenKey?: string;
+  getRowChildren?: (row: T) => T[] | null;
+  onSortChange?: (key: string, direction: SortDirection | null) => void;
+  onFilterChange?: (filters: Record<string, unknown>) => void;
+  onGlobalSearchChange?: (term: string) => void;
+  onPageChange?: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
+}
+
+export interface UseTableDataResult<T = Record<string, unknown>> {
+  /** All filtered + sorted rows */
+  processedData: T[];
+  /** Rows on the current page */
+  displayData: T[];
+  /** null when the server-side total is unknown */
+  totalRows: number | null;
+  /** null when the server-side total is unknown */
+  totalPages: number | null;
+  currentPage: number;
+  pageSize: number;
+  hasNextPage: boolean;
+  handlePageChange: (page: number) => void;
+  handlePageSizeChange: (size: number) => void;
+  sortConfig: SortConfig;
+  filters: Record<string, unknown>;
+  globalSearch: string;
+  handleSort: (key: string) => void;
+  handleFilter: (key: string, value: unknown) => void;
+  setGlobalSearch: (term: string) => void;
+}
+
+/** Headless sorting / filtering / pagination logic — build your own table UI on top */
+export declare function useTableData<T = Record<string, unknown>>(
+  data: T[] | null | undefined,
+  columns: Column<T>[],
+  options?: UseTableDataOptions<T>,
+): UseTableDataResult<T>;
+
+/** Build CSV text — honours col.exportable and col.exportValue */
+export declare function toCsv<T = Record<string, unknown>>(rows: T[], columns: Column<T>[]): string;
+
+/** Download rows as a CSV file (browser only) */
+export declare function exportToCsv<T = Record<string, unknown>>(
+  rows: T[],
+  columns: Column<T>[],
+  filename?: string,
+): void;the Columns button (default: 'Columns') */
+  columnsLabel?: ReactNode;
+  // Export
+  /** Show an Export button that downloads filtered rows as CSV (default: false) */
+  enableExport?: boolean;
+  /** Download file name (default: 'export.csv') */
+  exportFilename?: string;
+  /** Label for the Export button (default: 'Export') */
+  exportLabel?: ReactNode;
+  /** Replace the built-in CSV download — receives all filtered rows and visible columns */
+  onExport?: (rows: T[], columns: Column<T>[]) => void;
+  // Loading / empty state
+  /** Show skeleton rows instead of data (default: false) */
+  loading?: boolean;
+  /** Number of skeleton rows while loading (default: page size, max 10) */
+  loadingRows?: number;
+  /** Content shown when there are no rows (default: 'No data available') */
+  emptyMessage?: ReactNode;
   // Deprecated (kept for backward compatibility)
   showRowSubtitle?: boolean;
   rowSubtitleKey?: string;

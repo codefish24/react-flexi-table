@@ -288,4 +288,66 @@ describe('useTableData — edge cases', () => {
     expect(result.current.totalRows).toBe(0);
     expect(result.current.displayData).toEqual([]);
   });
+
+  it('keeps null values at the bottom in both sort directions', () => {
+    const data = [{ id: 1, age: null }, { id: 2, age: 20 }, { id: 3, age: 10 }];
+    const { result } = setup({ data });
+    act(() => result.current.handleSort('age'));
+    expect(ids(result)).toEqual([3, 2, 1]);
+    act(() => result.current.handleSort('age'));
+    expect(ids(result)).toEqual([2, 3, 1]);
+  });
+
+  it('sorts Date objects chronologically', () => {
+    const data = [
+      { id: 1, joined: new Date(2024, 0, 1) },
+      { id: 2, joined: new Date(2020, 0, 1) },
+    ];
+    const { result } = setup({ data, columns: [{ key: 'joined', title: 'Joined' }] });
+    act(() => result.current.handleSort('joined'));
+    expect(ids(result)).toEqual([2, 1]);
+  });
+
+  it('includes date-only rows on the daterange boundaries', () => {
+    const { result } = setup({ opts: { enableFiltering: true } });
+    act(() => result.current.handleFilter('joined', { from: '2023-05-01', to: '2023-08-05' }));
+    expect(ids(result)).toEqual([1, 5]);
+  });
+});
+
+describe('useTableData — tree filtering', () => {
+  it('filters cyclic tree data without overflowing the stack', () => {
+    const cyclic = { id: 1, name: 'Loop' };
+    cyclic.children = [cyclic];
+    const columns = [{ key: 'name', title: 'Name' }];
+    const { result } = renderHook(
+      ({ data, cols, opts }) => useTableData(data, cols, opts),
+      {
+        initialProps: {
+          data: [cyclic],
+          cols: columns,
+          opts: { enableCollapsible: true },
+        },
+      },
+    );
+    act(() => result.current.setGlobalSearch('Loop'));
+    expect(result.current.processedData).toHaveLength(1);
+    expect(result.current.processedData[0].name).toBe('Loop');
+    expect(result.current.processedData[0].children).toEqual([]);
+  });
+
+  it('sorts child rows within each level', () => {
+    const data = [
+      { id: 2, name: 'B', children: [{ id: 22, name: 'z' }, { id: 21, name: 'a' }] },
+      { id: 1, name: 'A' },
+    ];
+    const { result } = setup({
+      data,
+      columns: [{ key: 'name', title: 'Name' }],
+      opts: { enableCollapsible: true },
+    });
+    act(() => result.current.handleSort('name'));
+    expect(ids(result)).toEqual([1, 2]);
+    expect(result.current.processedData[1].children.map((r) => r.id)).toEqual([21, 22]);
+  });
 });

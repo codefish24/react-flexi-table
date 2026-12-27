@@ -1,6 +1,6 @@
 {
   "name": "@codefish24/react-flexi-table",
-  "version": "0.1.10",
+  "version": "0.2.0",
   "type": "module",
   "description": "A powerful, customizable React table component with sorting, filtering, global search, and dual framework support",
   "main": "dist/index.js",
@@ -43,8 +43,8 @@
     "access": "public"
   },
   "peerDependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react": "^18.0.0 || ^19.0.0",
+    "react-dom": "^18.0.0 || ^19.0.0"
   },
   "devDependencies": {
     "@babel/core": "^7.22.0",

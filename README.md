@@ -16,6 +16,10 @@ A modern, lightweight React data table with sorting, global search, typed column
 - **Server-side pagination** — `paginationMode="server"` trusts your data as the current page
 - **Collapsible tree rows** — expandable hierarchies with tree-aware search and filters
 - **Row selection** — checkbox column with select-all, controlled or uncontrolled
+- **CSV export** — one prop adds an Export button for all filtered rows (Excel-safe)
+- **Column visibility** — a "Columns" menu to hide / show columns
+- **Loading skeleton** — `loading` prop shows placeholder rows while data is fetched
+- **Headless hook** — use `useTableData` to build your own UI with the same logic
 - **Footer summaries** — computed over all filtered rows (not just current page)
 - **Custom cell rendering** — full control via `col.render`
 - **Per-column styles** — `align`, `width`, `minWidth`, `cellClassName`, `headerClassName`
@@ -110,6 +114,18 @@ export default function App() {
 | `onGlobalSearchChange` | `function` | — | `(term) => void` — fired when the global search term changes |
 | `onPageChange` | `function` | — | `(page) => void` — fired on page change |
 | `onPageSizeChange` | `function` | — | `(size) => void` — fired when the page size changes |
+| `enableColumnVisibility` | `boolean` | `false` | Show a "Columns" menu to hide / show columns |
+| `hiddenColumns` | `string[]` | — | Controlled hidden column keys |
+| `defaultHiddenColumns` | `string[]` | `[]` | Initially hidden column keys (uncontrolled mode) |
+| `onColumnVisibilityChange` | `function` | — | `(hiddenKeys) => void` — fired when a column is hidden or shown |
+| `columnsLabel` | `ReactNode` | `'Columns'` | Label for the Columns button |
+| `enableExport` | `boolean` | `false` | Show an Export button that downloads all filtered rows as CSV |
+| `exportFilename` | `string` | `'export.csv'` | Download file name |
+| `exportLabel` | `ReactNode` | `'Export'` | Label for the Export button |
+| `onExport` | `function` | — | `(rows, columns) => void` — replaces the built-in CSV download |
+| `loading` | `boolean` | `false` | Show skeleton rows instead of data |
+| `loadingRows` | `number` | page size (max 10) | Number of skeleton rows while loading |
+| `emptyMessage` | `ReactNode` | `'No data available'` | Content shown when there are no rows |
 
 > **Deprecated:** `showRowSubtitle`, `rowSubtitleKey`, `getRowSubtitle`, and `rowSubtitleClassName` still work but will log a warning in development.
 
@@ -119,6 +135,9 @@ export default function App() {
 |---|---|---|---|
 | `key` | `string` | **required** | Maps to a field in your data object |
 | `title` | `string` | **required** | Column header label |
+| `hideable` | `boolean` | `true` | Allow hiding this column from the Columns menu |
+| `exportable` | `boolean` | `true` | Include this column in CSV export |
+| `exportValue` | `function` | — | `(value, row) => value` — what to write to CSV instead of the raw field |
 | `sortable` | `boolean` | `true` | Allow sorting on this column |
 | `filterable` | `boolean` | `false` | Show a filter input (requires `enableFiltering={true}`) |
 | `filterType` | `string` | `'text'` | Filter input type — see table below |
@@ -140,8 +159,10 @@ export default function App() {
 | `'select'` | Dropdown | Exact string match — provide `filterOptions: []` |
 | `'number'` | Number input | Exact numeric equality |
 | `'boolean'` | Yes / No / All dropdown | Boolean / truthy equality |
-| `'date'` | Date picker | Matches rows whose value starts with the selected date string |
-| `'daterange'` | Two date pickers (From / To) | Inclusive date range |
+| `'date'` | Date picker | Matches rows whose date (`YYYY-MM-DD`) starts with the selected value — works with strings and `Date` objects |
+| `'daterange'` | Two date pickers (From / To) | Inclusive range by calendar day — rows on the From and To dates are included |
+
+Sorting compares numbers numerically, `Date` objects chronologically, and everything else as natural-order text. Empty values (`null` / `undefined`) always sort last, in both directions.
 
 ---
 
@@ -421,6 +442,8 @@ const [selected, setSelected] = useState([]);
 - `onSelectionChange` receives `(string | number)[]` keys for all selected rows, across pages
 - The header checkbox selects / deselects all rows on the current page
 - Pass `selectedRowKeys={[...]}` to control the selection from outside (controlled mode)
+- If rows have no `id`, pass `getRowKey` — otherwise keys fall back to the row's position and
+  selection can shift when sorting or paging (a dev-mode console warning flags this)
 
 ### Collapsible tree rows
 
@@ -453,7 +476,78 @@ const data = [
 - `maxNestingDepth` hides levels beyond the limit (rows at the limit show no toggle)
 - Global search and column filters are tree-aware: a row survives if it matches
   or any of its descendants does, so matching child rows keep their ancestors on screen
-- The select-all checkbox covers every visible row, including expanded children
+- Sorting is applied within each level, so children are ordered under their parent
+  (children read through a custom `getRowChildren` keep their original order)
+- Pagination and the row count are based on top-level rows, so a parent and its
+  children always stay on the same page
+- TheSV export
+
+```jsx
+<AdvancedTable
+  data={data}
+  columns={[
+    { key: 'name', title: 'Name' },
+    { key: 'salary', title: 'Salary', exportValue: (v) => v.toFixed(2) },
+    { key: 'actions', title: '', exportable: false, render: () => <button>Edit</button> },
+  ]}
+  enableExport={true}
+  exportFilename="employees.csv"
+/>
+```
+
+- Exports **all filtered and sorted rows** (every page in client mode), using the visible columns
+- Cells starting with `=`, `+`, `-`, `@` are escaped so spreadsheets don't run them as formulas
+- Pass `onExport={(rows, columns) => ...}` to handle export yourself (e.g. Excel or a server download)
+- `toCsv(rows, columns)` and `exportToCsv(rows, columns, filename)` are also exported for use outside the table
+
+### Column visibility
+
+```jsx
+<AdvancedTable
+  data={data}
+  columns={columns}
+  enableColumnVisibility={true}
+  defaultHiddenColumns={['email']}
+  onColumnVisibilityChange={(hidden) => localStorage.setItem('hidden', JSON.stringify(hidden))}
+/>
+```
+
+- Set `hideable: false` on a column to keep it always visible
+- The last visible column can't be hidden
+- Pass `hiddenColumns={[...]}` to control visibility from outside
+
+### Loading and empty state
+
+```jsx
+<AdvancedTable
+  data={rows}
+  columns={columns}
+  loading={isFetching}
+  emptyMessage={<span>No users yet — <a href="/invite">invite someone</a></span>}
+/>
+```
+
+### Headless hook
+
+Use the same sorting, filtering, search and pagination logic with your own markup:
+
+```jsx
+import { useTableData } from '@codefish24/react-flexi-table';
+
+function MyTable({ data, columns }) {
+  const { displayData, globalSearch, setGlobalSearch, handleSort, currentPage, totalPages, handlePageChange } =
+    useTableData(data, columns, { defaultPageSize: 20 });
+
+  return (
+    <>
+      <input value={globalSearch} onChange={(e) => setGlobalSearch(e.target.value)} />
+      {/* render displayData however you like */}
+    </>
+  );
+}
+```
+
+### C select-all checkbox covers every visible row, including expanded children
 - Pass `expandedRowKeys={[...]}` to control expansion from outside (controlled mode)
 
 ### Change callbacks (server-side data)

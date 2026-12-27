@@ -24,6 +24,13 @@ export function createTailwindStyles(fontFamily) {
     selectionCell: 'w-11 px-2 py-3.5 text-center',
     selectionCheckbox: 'accent-blue-500',
     selectedRow: 'bg-blue-50/70',
+    toolbar: 'flex flex-wrap items-center gap-3',
+    toolbarActions: 'flex items-center gap-2',
+    toolbarButton: 'inline-flex items-center gap-1.5 px-3 py-2 border border-gray-200 rounded-xl bg-white text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap',
+    dropdownMenu: 'absolute right-0 z-20 mt-2 min-w-[180px] max-h-72 overflow-y-auto bg-white border border-gray-100 rounded-xl shadow-lg py-1.5',
+    dropdownItem: 'flex items-center gap-2 px-3 py-1.5 text-gray-700 hover:bg-gray-50 cursor-pointer select-none',
+    skeleton: 'h-3.5 rounded bg-gray-200 animate-pulse',
+    skeletonWrapper: '',
   };
 }
 
@@ -53,6 +60,13 @@ export function createBootstrapStyles(fontFamily) {
     selectionCell: 'text-center align-middle px-2 py-3',
     selectionCheckbox: 'form-check-input',
     selectedRow: 'table-active',
+    toolbar: 'd-flex flex-wrap align-items-center gap-2',
+    toolbarActions: 'd-flex align-items-center gap-2',
+    toolbarButton: 'btn btn-sm btn-outline-secondary rounded-3 d-inline-flex align-items-center gap-1 text-nowrap',
+    dropdownMenu: 'dropdown-menu show end-0 mt-1 shadow-sm',
+    dropdownItem: 'dropdown-item d-flex align-items-center gap-2',
+    skeleton: 'placeholder col-8 rounded',
+    skeletonWrapper: 'placeholder-glow',
   };
 }
 
